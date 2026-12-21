@@ -1,0 +1,39 @@
+name: macOS
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sh build.sh
+      - run: ditto -c -k --keepParent .build/PlusMeter.app PlusMeter-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PlusMeter-macOS
+          path: PlusMeter-macOS.zip
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PlusMeter-macOS
+      - name: Publish the tested app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum PlusMeter-macOS.zip > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" PlusMeter-macOS.zip SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "PlusMeter $GITHUB_REF_NAME" \
+            --notes "Apple Silicon · macOS 13+. Ad-hoc signed, not notarized. See README for local build steps. 本地签名，未经公证。如系统阻止打开，请按 README 从源码构建。"
